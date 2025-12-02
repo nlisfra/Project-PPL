@@ -1,5 +1,12 @@
+// src/pages/LoginPage.jsx
+import { auth, db, requestFirebaseNotificationPermission } from "../firebase";
+import { doc, setDoc } from "firebase/firestore";
+import { GoogleAuthProvider, signInWithPopup } from "firebase/auth";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+
+export const VAPID_KEY =
+  "BJo__uTtbSqqE6q5CKdIWVBgPrvj0k9e5Xuvqs298XQxuW-Mz4R3LMeMMBLwCCZULvrxbEZQa_Fz3OZPgCYQV-g";
 
 function LoginPage() {
   const navigate = useNavigate();
@@ -8,24 +15,51 @@ function LoginPage() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
 
+  // Login manual (email password)
   const handleLogin = (e) => {
     e.preventDefault();
 
-    //cek user apakah sudah input progress atau belum
-    const hasProgress = localStorage.getItem("progress");
-
-    if (hasProgress) {
-      navigate("/home");
-    } else {
-      navigate("/input-progress");
-    }
-  };
-
-  const handleGoogleLogin = () => {
-    console.log("Login with Google");
-
     const hasProgress = localStorage.getItem("progress");
     navigate(hasProgress ? "/home" : "/input-progress");
+  };
+
+  // 🔥 LOGIN GOOGLE + FCM + SIMPAN DATABASE
+  const handleGoogleLogin = async () => {
+    try {
+      const provider = new GoogleAuthProvider();
+      const result = await signInWithPopup(auth, provider);
+      const user = result.user;
+
+      console.log("Google Login Success:", user);
+
+      // 🔥 MINTA IZIN NOTIFIKASI + AMBIL FCM TOKEN
+      let token = null;
+      try {
+        token = await requestFirebaseNotificationPermission(VAPID_KEY);
+        console.log("FCM Token:", token);
+      } catch (tokenErr) {
+        console.warn("Tidak bisa mendapatkan FCM token:", tokenErr);
+      }
+
+      // 🔥 SIMPAN KE FIRESTORE
+      await setDoc(
+        doc(db, "users", user.uid),
+        {
+          name: user.displayName,
+          email: user.email,
+          photo: user.photoURL,
+          fcmToken: token || null,
+          lastLogin: Date.now(),
+        },
+        { merge: true }
+      );
+
+      // 🔥 CEK USER SUDAH ISI PROGRESS ATAU BELUM
+      const hasProgress = localStorage.getItem("progress");
+      navigate(hasProgress ? "/home" : "/input-progress");
+    } catch (error) {
+      console.error("Google Login Error:", error);
+    }
   };
 
   return (
@@ -141,7 +175,6 @@ function LoginPage() {
               </button>
             </div>
 
-            {/* Forgot */}
             <div className="text-right">
               <a
                 href="#"
@@ -151,7 +184,6 @@ function LoginPage() {
               </a>
             </div>
 
-            {/* Login Button */}
             <button
               type="submit"
               className="w-full bg-blue-900 text-white py-3 rounded-xl font-semibold hover:bg-blue-950 transition-all shadow-lg hover:shadow-xl"
@@ -166,6 +198,7 @@ function LoginPage() {
             <div className="flex-1 border-t border-blue-200"></div>
           </div>
 
+          {/* 🔥 GOOGLE LOGIN + FCM */}
           <button
             onClick={handleGoogleLogin}
             className="w-full bg-white text-gray-900 py-3 rounded-xl font-semibold hover:bg-gray-50 transition-all flex items-center justify-center gap-3 shadow-md"
@@ -191,7 +224,6 @@ function LoginPage() {
             <span>Google</span>
           </button>
 
-          {/* Sign Up */}
           <p className="text-center mt-6 text-white">
             Don't have an account?{" "}
             <Link
